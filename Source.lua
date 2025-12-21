@@ -1,4 +1,4 @@
-local gui = script.Parent:FindFirstChild("Lock_Gui").Main or game:GetObjects('rbxassetid://18622836850')[1].Main
+--local gui = script.Parent:FindFirstChild("Lock_Gui").Main or game:GetObjects('rbxassetid://18622836850')[1].Main
 --[[  IGNORE: USED FOR DEBUGGING  ]]
 
 local gloFunc = {}
@@ -13,7 +13,11 @@ local uis = game:FindFirstChildOfClass("UserInputService")
 
 --------------------------------------------------------------------------------------
 
---local gui = game:GetObjects('rbxassetid://18622836850')[1].Main
+if plrs.LocalPlayer.PlayerGui:FindFirstChild("Lock_Gui") then
+	plrs.LocalPlayer.PlayerGui:FindFirstChild("Lock_Gui"):Destroy()
+end
+
+local gui = game:GetObjects('rbxassetid://18622836850')[1].Main
 gui.Parent.Parent = plrs.LocalPlayer.PlayerGui
 
 --------------------------------------------------------------------------------------
