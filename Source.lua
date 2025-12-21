@@ -373,7 +373,7 @@ local function LoadESP()
 	end)
 end
 
-local function gloFunc.RefreshESP(del: boolean)
+gloFunc.RefreshESP = function(del: boolean)
 	if player.PlayerGui:FindFirstChildOfClass("Highlight") then
 		ClearInstanceOfClass(player.PlayerGui,"Highlight",gui)
 	end
