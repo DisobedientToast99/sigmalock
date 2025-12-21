@@ -87,7 +87,9 @@ local function ExitSigmaLock()
 	print("Exited SigmaLock")
 	gloFunc.RefreshESP(true)
 	script:Destroy()
-	gui:FindFirstAncestorOfClass("ScreenGui"):Destroy()
+	if gui then
+		gui:FindFirstAncestorOfClass("ScreenGui"):Destroy()
+	end
 end
 
 --------------------------------------------------------------------------------------
