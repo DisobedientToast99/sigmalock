@@ -3,15 +3,12 @@
 _G._Aim = {
 	["LockBind"] = Enum.KeyCode.LeftShift,
 	["ESPBind"] = Enum.KeyCode.LeftAlt,
-	["TriggerBotBind"] = Enum.KeyCode.Minus,
-	["RefreshESPBind"] = Enum.KeyCode.RightAlt,
 	["AimSwitchBind"] = Enum.KeyCode.RightShift,
 	["FFASwitchBind"] = Enum.KeyCode.RightControl,
-	["LockingTypeSwitchBind"] = Enum.KeyCode.Equals,
 	["ExitGuiBind"] = Enum.KeyCode.End,
 }
 
-wait() loadstring(game:HttpGet("https://raw.githubusercontent.com/DisobedientToast99/sigmalock/refs/heads/main/Main.lua"))()
+wait() loadstring(game:HttpGet("https://raw.githubusercontent.com/DisobedientToast99/sigmalock/refs/heads/main/Source.lua"))()
 ```
 
 ---
@@ -21,11 +18,9 @@ wait() loadstring(game:HttpGet("https://raw.githubusercontent.com/DisobedientToa
 _G._Aim = {
 	["LockBind"] = Enum.KeyCode.LeftShift,
 	["ESPBind"] = Enum.KeyCode.LeftAlt,
-	["TriggerBotBind"] = Enum.KeyCode.Minus,
 	["RefreshESPBind"] = Enum.KeyCode.RightAlt,
 	["AimSwitchBind"] = Enum.KeyCode.RightShift,
 	["FFASwitchBind"] = Enum.KeyCode.RightControl,
-	["LockingTypeSwitchBind"] = Enum.KeyCode.Equals,
 	["ExitGuiBind"] = Enum.KeyCode.End,
 
 	["FreeForAll"] = false,
@@ -35,7 +30,7 @@ _G._Aim = {
 	["ESP"] = true,
 }
 
-wait() loadstring(game:HttpGet("https://raw.githubusercontent.com/DisobedientToast99/sigmalock/refs/heads/main/Main.lua"))()
+wait() loadstring(game:HttpGet("https://raw.githubusercontent.com/DisobedientToast99/sigmalock/refs/heads/main/Source.lua"))()
 ```
 
 ---
@@ -82,5 +77,5 @@ _G._Aim = {
 	["TweenInfo"] = TweenInfo.new(0.1, Enum.EasingStyle.Exponential),
 }
 
-wait() loadstring(game:HttpGet("https://raw.githubusercontent.com/DisobedientToast99/sigmalock/refs/heads/main/Main.lua"))()
+wait() loadstring(game:HttpGet("https://raw.githubusercontent.com/DisobedientToast99/sigmalock/refs/heads/main/Source.lua"))()
 ```
