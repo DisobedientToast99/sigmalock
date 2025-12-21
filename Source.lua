@@ -1,6 +1,3 @@
---local gui = script.Parent:FindFirstChild("Lock_Gui").Main or game:GetObjects('rbxassetid://18622836850')[1].Main
---[[  IGNORE: USED FOR DEBUGGING  ]]
-
 local gloFunc = {}
 
 --------------------------------------------------------------------------------------
@@ -149,7 +146,7 @@ end
 local function GetRigs()
 	local rigs = {}
 	for _, rig in pairs(workspace:GetDescendants()) do
-		if rig:IsA("Model") and rig:FindFirstChildOfClass("Humanoid") and not plrs:GetPlayerFromCharacter(rig) then
+		if rig:IsA("Model") and rig:FindFirstChildOfClass("Humanoid") and not plrs:GetPlayerFromCharacter(rig) and rig ~= plrs.LocalPlayer.Character and rig.Name ~= plrs.LocalPlayer.Character.Name then
 			table.insert(rigs, rig)
 		end
 	end
