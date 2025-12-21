@@ -1,4 +1,4 @@
- loadstring("https://raw.githubusercontent.com/DisobedientToast99/sigmalock/refs/heads/main/Source.lua")()
+loadstring("https://raw.githubusercontent.com/DisobedientToast99/sigmalock/refs/heads/main/Source.lua")()
 
 --[[
 if game:GetObjects('rbxassetid://18626311725') then
