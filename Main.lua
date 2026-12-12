@@ -24,24 +24,25 @@ end
 local Settings = {
 	Enabled = true,
 	TargetPlayers = true,
-	TargetNPCs = false, -- Tag NPC Models "AimTarget" using Studio's Tags property.
+	TargetNPCs = true, -- Tag NPC Models "AimTarget" using Studio's Tags property.
 	TeamCheck = true,
-	LineOfSight = false,
-	ShowRadius = false,
+	LineOfSight = true,
+	ShowRadius = true,
 	ESP = false,
 	ESPThroughWalls = true,
 	ESPShowName = true,
 	ESPShowDistance = true,
 	ESPShowHealth = true,
+	ESPShowOffscreen = true,
 	LockMode = "Toggle",
 	ESPMode = "Toggle",
-	Radius = 250, -- Screen pixels around the center of the viewport.
+	Radius = 220, -- Screen pixels around the center of the viewport.
 	MaxDistance = 500, -- Studs from the camera.
-	Duration = 0.2, -- Seconds for initial acquisition / switching targets.
-	Tracking = 20, -- Exponential response rate; larger = faster following.
+	Duration = 0.55, -- Seconds for initial acquisition / switching targets.
+	Tracking = 10, -- Exponential response rate; larger = faster following.
 	AimPart = "Head",
-	Curve = {0.42, 0.0, 1.00, 1.00}, -- Cubic Bezier: x1, y1, x2, y2.
-	Keys = {Lock = Enum.KeyCode.LeftControl, Next = Enum.KeyCode.LeftAlt, Menu = Enum.KeyCode.RightShift, ESP = Enum.KeyCode.RightAlt},
+	Curve = {0.25, 0.10, 0.25, 1.00}, -- Cubic Bezier: x1, y1, x2, y2.
+	Keys = {Lock = Enum.KeyCode.Q, Next = Enum.KeyCode.E, Menu = Enum.KeyCode.RightShift, ESP = Enum.KeyCode.LeftAlt},
 }
 
 local connections = {}
@@ -80,11 +81,12 @@ end
 
 --<< UI HELPERS >>-------------------------------------------------------------------
 local colors = {
-	Background = Color3.fromRGB(13, 16, 23), Panel = Color3.fromRGB(23, 28, 39),
-	Control = Color3.fromRGB(34, 41, 56), Text = Color3.fromRGB(239, 243, 252),
-	Muted = Color3.fromRGB(142, 154, 178), Accent = Color3.fromRGB(79, 172, 254),
-	Second = Color3.fromRGB(183, 126, 255), Visible = Color3.fromRGB(68, 224, 145),
-	Grid = Color3.fromRGB(52, 61, 79), Danger = Color3.fromRGB(211, 76, 92),
+	Background = Color3.fromRGB(14, 14, 16), Panel = Color3.fromRGB(23, 23, 26),
+	Control = Color3.fromRGB(37, 37, 41), Text = Color3.fromRGB(242, 242, 244),
+	Muted = Color3.fromRGB(145, 145, 152), Accent = Color3.fromRGB(205, 205, 210),
+	Second = Color3.fromRGB(255, 255, 255), Visible = Color3.fromRGB(65, 214, 122),
+	Grid = Color3.fromRGB(55, 55, 61), Danger = Color3.fromRGB(224, 72, 83),
+	Positive = Color3.fromRGB(65, 214, 122), Slider = Color3.fromRGB(63, 137, 255),
 }
 local gui = create("ScreenGui", {
 	Name = GUI_NAME, ResetOnSpawn = false, IgnoreGuiInset = true,
@@ -98,7 +100,7 @@ end
 local function label(parent, text, size, position)
 	return create("TextLabel", {
 		Text = text, Size = size or UDim2.fromScale(1, 1), Position = position or UDim2.new(),
-		BackgroundTransparency = 1, TextColor3 = colors.Text, TextSize = 14,
+		BackgroundTransparency = 1, TextColor3 = colors.Text, TextSize = 13,
 		Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left,
 	}, parent)
 end
@@ -107,7 +109,7 @@ local function button(parent, text, size, position)
 	local b = create("TextButton", {
 		Text = text, Size = size, Position = position or UDim2.new(), BorderSizePixel = 0,
 		BackgroundColor3 = colors.Control, TextColor3 = colors.Text,
-		Font = Enum.Font.GothamMedium, TextSize = 13, AutoButtonColor = true,
+		Font = Enum.Font.GothamMedium, TextSize = 12, AutoButtonColor = true,
 	}, parent)
 	round(b)
 	return b
@@ -129,14 +131,14 @@ round(marker, 20)
 create("UIStroke", {Color = colors.Accent, Thickness = 2}, marker)
 
 local panel = create("Frame", {
-	Name = "Panel", Size = UDim2.fromOffset(540, 560), Position = UDim2.fromOffset(20, 80),
+	Name = "Panel", Size = UDim2.fromOffset(480, 500), Position = UDim2.fromOffset(20, 80),
 	BackgroundColor3 = colors.Background, BorderSizePixel = 0, Active = true, ZIndex = 5,
 }, gui)
 round(panel, 14)
-create("UIStroke", {Color = Color3.fromRGB(51, 60, 78), Transparency = 0.2, Thickness = 1}, panel)
+create("UIStroke", {Color = Color3.fromRGB(60, 60, 65), Transparency = 0.25, Thickness = 1}, panel)
 local sidebar = create("Frame", {
-	Name = "Navigation", Size = UDim2.new(0, 118, 1, 0),
-	BackgroundColor3 = Color3.fromRGB(17, 21, 30), BorderSizePixel = 0,
+	Name = "Navigation", Size = UDim2.new(0, 100, 1, 0),
+	BackgroundColor3 = Color3.fromRGB(18, 18, 20), BorderSizePixel = 0,
 }, panel)
 round(sidebar, 14)
 create("Frame", {
@@ -144,23 +146,23 @@ create("Frame", {
 	BackgroundColor3 = colors.Grid, BorderSizePixel = 0,
 }, sidebar)
 local tabs = create("Frame", {
-	Size = UDim2.new(1, -20, 0, 184), Position = UDim2.fromOffset(10, 16),
+	Size = UDim2.new(1, -16, 0, 160), Position = UDim2.fromOffset(8, 12),
 	BackgroundTransparency = 1,
 }, sidebar)
 local pages, tabButtons = {}, {}
 local activePage = "Aim"
 for i, name in ipairs({"Aim", "Easing", "Visuals", "Keybinds"}) do
-	tabButtons[name] = button(tabs, name, UDim2.new(1, 0, 0, 38), UDim2.fromOffset(0, (i - 1) * 46))
+	tabButtons[name] = button(tabs, name, UDim2.new(1, 0, 0, 32), UDim2.fromOffset(0, (i - 1) * 40))
 	tabButtons[name].TextXAlignment = Enum.TextXAlignment.Left
-	create("UIPadding", {PaddingLeft = UDim.new(0, 13)}, tabButtons[name])
+	create("UIPadding", {PaddingLeft = UDim.new(0, 10)}, tabButtons[name])
 	local page = create("ScrollingFrame", {
-		Name = name, Position = UDim2.fromOffset(136, 18), Size = UDim2.new(1, -150, 1, -36),
+		Name = name, Position = UDim2.fromOffset(116, 12), Size = UDim2.new(1, -128, 1, -24),
 		BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 4,
 		AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(),
 		ScrollingDirection = Enum.ScrollingDirection.Y, Visible = name == activePage,
 	}, panel)
 	create("UIPadding", {PaddingRight = UDim.new(0, 10), PaddingBottom = UDim.new(0, 8)}, page)
-	create("UIListLayout", {Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder}, page)
+	create("UIListLayout", {Padding = UDim.new(0, 7), SortOrder = Enum.SortOrder.LayoutOrder}, page)
 	pages[name] = page
 end
 
@@ -200,12 +202,13 @@ local function note(parent, text, height)
 end
 
 local function toggle(parent, text, key)
-	local frame = row(parent, 42)
+	local frame = row(parent, 36)
 	label(frame, text, UDim2.new(1, -104, 1, 0), UDim2.fromOffset(12, 0))
-	local b = button(frame, "", UDim2.fromOffset(74, 28), UDim2.new(1, -86, 0.5, -14))
+	local b = button(frame, "", UDim2.fromOffset(64, 24), UDim2.new(1, -76, 0.5, -12))
 	table.insert(refreshers, function()
 		b.Text = Settings[key] and "ON" or "OFF"
-		b.TextColor3 = Settings[key] and colors.Accent or colors.Muted
+		b.TextColor3 = Settings[key] and colors.Positive or colors.Danger
+		b.BackgroundColor3 = Settings[key] and Color3.fromRGB(24, 53, 36) or Color3.fromRGB(57, 27, 31)
 	end)
 	connect(b.Activated, function()
 		Settings[key] = not Settings[key]
@@ -216,12 +219,12 @@ local function toggle(parent, text, key)
 end
 
 local function modeControl(parent, text, key)
-	local frame = row(parent, 42)
+	local frame = row(parent, 36)
 	label(frame, text, UDim2.new(1, -134, 1, 0), UDim2.fromOffset(12, 0))
-	local b = button(frame, "", UDim2.fromOffset(110, 28), UDim2.new(1, -122, 0.5, -14))
+	local b = button(frame, "", UDim2.fromOffset(92, 24), UDim2.new(1, -104, 0.5, -12))
 	table.insert(refreshers, function()
 		b.Text = Settings[key]
-		b.TextColor3 = Settings[key] == "Hold" and colors.Second or colors.Accent
+		b.TextColor3 = Settings[key] == "Hold" and colors.Text or colors.Muted
 	end)
 	connect(b.Activated, function()
 		Settings[key] = Settings[key] == "Toggle" and "Hold" or "Toggle"
@@ -255,25 +258,25 @@ local function beginDrag(input, callback)
 end
 
 local function slider(parent, text, key, minimum, maximum, step, format)
-	local frame = row(parent, 68)
-	label(frame, text, UDim2.new(1, -112, 0, 30), UDim2.fromOffset(12, 2))
+	local frame = row(parent, 58)
+	label(frame, text, UDim2.new(1, -112, 0, 26), UDim2.fromOffset(12, 1))
 	local box = create("TextBox", {
-		Size = UDim2.fromOffset(78, 25), Position = UDim2.new(1, -90, 0, 4),
+		Size = UDim2.fromOffset(72, 22), Position = UDim2.new(1, -84, 0, 3),
 		BackgroundColor3 = colors.Control, BorderSizePixel = 0, TextColor3 = colors.Text,
 		Font = Enum.Font.Gotham, TextSize = 13, ClearTextOnFocus = false,
 	}, frame)
 	round(box)
-	local track = button(frame, "", UDim2.new(1, -24, 0, 24), UDim2.fromOffset(12, 36))
+	local track = button(frame, "", UDim2.new(1, -24, 0, 20), UDim2.fromOffset(12, 31))
 	track.BackgroundTransparency = 1
 	track.AutoButtonColor = false
 	local rail = create("Frame", {
 		Size = UDim2.new(1, 0, 0, 4), Position = UDim2.new(0, 0, 0.5, -2),
 		BackgroundColor3 = colors.Grid, BorderSizePixel = 0,
 	}, track)
-	local fill = create("Frame", {Size = UDim2.fromScale(0, 1), BackgroundColor3 = colors.Accent, BorderSizePixel = 0}, rail)
+	local fill = create("Frame", {Size = UDim2.fromScale(0, 1), BackgroundColor3 = colors.Slider, BorderSizePixel = 0}, rail)
 	local knob = create("Frame", {
 		Size = UDim2.fromOffset(14, 14), AnchorPoint = Vector2.new(0.5, 0.5),
-		BackgroundColor3 = colors.Accent, BorderSizePixel = 0,
+		BackgroundColor3 = colors.Slider, BorderSizePixel = 0,
 	}, track)
 	round(knob, 20)
 	local function update()
@@ -309,9 +312,9 @@ toggle(pages.Aim, "Require line of sight", "LineOfSight")
 slider(pages.Aim, "Acquisition radius (px)", "Radius", 40, 500, 5, "%d")
 slider(pages.Aim, "Maximum distance (studs)", "MaxDistance", 25, 2000, 25, "%d")
 slider(pages.Aim, "Tracking speed", "Tracking", 1, 30, 0.5, "%.1f")
-local partRow = row(pages.Aim, 42)
+local partRow = row(pages.Aim, 36)
 label(partRow, "Aim point", UDim2.new(0.5, -12, 1, 0), UDim2.fromOffset(12, 0))
-local partButton = button(partRow, "Head", UDim2.new(0.5, -18, 0, 28), UDim2.new(0.5, 6, 0.5, -14))
+local partButton = button(partRow, "Head", UDim2.new(0.5, -18, 0, 24), UDim2.new(0.5, 6, 0.5, -12))
 connect(partButton.Activated, function()
 	Settings.AimPart = Settings.AimPart == "Head" and "HumanoidRootPart" or "Head"
 	release("Aim point changed; select a target")
@@ -325,6 +328,7 @@ toggle(pages.Visuals, "ESP through walls", "ESPThroughWalls")
 toggle(pages.Visuals, "Show player name", "ESPShowName")
 toggle(pages.Visuals, "Show distance", "ESPShowDistance")
 toggle(pages.Visuals, "Show health", "ESPShowHealth")
+toggle(pages.Visuals, "Off-screen indicators", "ESPShowOffscreen")
 toggle(pages.Visuals, "Show acquisition circle", "ShowRadius")
 
 --<< EASING GRAPH >>-----------------------------------------------------------------
@@ -347,13 +351,13 @@ end
 
 slider(pages.Easing, "Lock-on duration (seconds)", "Duration", 0.10, 2, 0.05, "%.2f")
 note(pages.Easing, "Drag the two handles. X = elapsed time; Y = camera blend. The curve controls acquiring / switching targets; Tracking speed controls ongoing following.", 62)
-local graphFrame = row(pages.Easing, 232)
+local graphFrame = row(pages.Easing, 196)
 local graph = create("Frame", {
-	Name = "EasingGraph", Position = UDim2.fromOffset(24, 10), Size = UDim2.new(1, -48, 0, 190),
+	Name = "EasingGraph", Position = UDim2.fromOffset(18, 10), Size = UDim2.new(1, -36, 0, 158),
 	BackgroundColor3 = colors.Panel, BorderSizePixel = 0, Active = true,
 }, graphFrame)
 round(graph)
-local axis = label(graphFrame, "0                  TIME                  1", UDim2.new(1, 0, 0, 24), UDim2.fromOffset(0, 204))
+local axis = label(graphFrame, "0                  TIME                  1", UDim2.new(1, 0, 0, 20), UDim2.fromOffset(0, 172))
 axis.TextXAlignment = Enum.TextXAlignment.Center
 axis.TextColor3 = colors.Muted
 local curveLabel = note(pages.Easing, "", 24)
@@ -511,7 +515,7 @@ table.insert(refreshers, function()
 	for name, b in pairs(tabButtons) do
 		local selected = name == activePage
 		b.TextColor3 = selected and colors.Text or colors.Muted
-		b.BackgroundColor3 = selected and colors.Control or Color3.fromRGB(17, 21, 30)
+		b.BackgroundColor3 = selected and colors.Control or Color3.fromRGB(18, 18, 20)
 	end
 end)
 --<< TARGETING >>--------------------------------------------------------------------
@@ -540,12 +544,39 @@ local function targetPart(model)
 	return part and part:IsA("BasePart") and part or nil
 end
 
-local function hasLineOfSight(camera, model, part)
+local function traceVisiblePoint(camera, model, point)
 	local ignore = {camera}
 	if player.Character then table.insert(ignore, player.Character) end
-	rayParams.FilterDescendantsInstances = ignore
-	local hit = workspace:Raycast(camera.CFrame.Position, part.Position - camera.CFrame.Position, rayParams)
-	return not hit or hit.Instance:IsDescendantOf(model)
+	local transmission = 1
+	local origin = camera.CFrame.Position
+	for _ = 1, 16 do
+		rayParams.FilterDescendantsInstances = ignore
+		local hit = workspace:Raycast(origin, point - origin, rayParams)
+		if not hit or hit.Instance:IsDescendantOf(model) then return true end
+		if not hit.Instance:IsA("BasePart") then return false end
+		-- Combine replicated and client-only transparency. Multiple translucent
+		-- layers reduce visibility cumulatively instead of becoming fully clear.
+		local transparency = 1 - (1 - hit.Instance.Transparency) * (1 - hit.Instance.LocalTransparencyModifier)
+		if transparency <= 0 then return false end
+		transmission *= transparency
+		if transmission < 0.2 then return false end
+		table.insert(ignore, hit.Instance)
+	end
+	return false
+end
+
+local function hasLineOfSight(camera, model, part)
+	local half = part.Size * 0.48
+	local offsets = {
+		Vector3.zero,
+		Vector3.new(half.X, 0, 0), Vector3.new(-half.X, 0, 0),
+		Vector3.new(0, half.Y, 0), Vector3.new(0, -half.Y, 0),
+		Vector3.new(0, 0, half.Z), Vector3.new(0, 0, -half.Z),
+	}
+	for _, offset in ipairs(offsets) do
+		if traceVisiblePoint(camera, model, part.CFrame:PointToWorldSpace(offset)) then return true end
+	end
+	return false
 end
 
 --<< ESP >>--------------------------------------------------------------------------
@@ -555,6 +586,8 @@ local function clearESP()
 	for model, record in pairs(espRecords) do
 		record.Highlight:Destroy()
 		record.Billboard:Destroy()
+		record.Indicator:Destroy()
+		record.IndicatorText:Destroy()
 		espRecords[model] = nil
 	end
 end
@@ -584,20 +617,77 @@ local function createESPRecord(model, part)
 	healthLabel.TextStrokeTransparency = 0.35
 	local healthBack = create("Frame", {
 		Size = UDim2.new(1, -36, 0, 6), Position = UDim2.fromOffset(18, 52),
-		BackgroundColor3 = Color3.fromRGB(31, 35, 43), BorderSizePixel = 0,
+		BackgroundColor3 = Color3.fromRGB(31, 31, 34), BorderSizePixel = 0,
 	}, billboard)
 	round(healthBack, 8)
 	local healthFill = create("Frame", {
 		Size = UDim2.fromScale(1, 1), BackgroundColor3 = colors.Visible, BorderSizePixel = 0,
 	}, healthBack)
 	round(healthFill, 8)
+	local indicator = label(gui, "▲", UDim2.fromOffset(26, 26))
+	indicator.Name = renderName .. "_Offscreen"
+	indicator.AnchorPoint = Vector2.new(0.5, 0.5)
+	indicator.Font = Enum.Font.GothamBold
+	indicator.TextSize = 23
+	indicator.TextXAlignment = Enum.TextXAlignment.Center
+	indicator.Visible = false
+	indicator.ZIndex = 3
+	local indicatorText = label(gui, "", UDim2.fromOffset(120, 16))
+	indicatorText.Name = renderName .. "_OffscreenText"
+	indicatorText.AnchorPoint = Vector2.new(0.5, 0.5)
+	indicatorText.TextSize = 11
+	indicatorText.TextXAlignment = Enum.TextXAlignment.Center
+	indicatorText.TextStrokeTransparency = 0.35
+	indicatorText.Visible = false
+	indicatorText.ZIndex = 3
 	local record = {
 		Highlight = highlight, Billboard = billboard, Name = nameLabel,
 		Distance = distanceLabel, HealthLabel = healthLabel,
 		HealthBack = healthBack, HealthFill = healthFill,
+		Indicator = indicator, IndicatorText = indicatorText,
 	}
 	espRecords[model] = record
 	return record
+end
+
+local function updateOffscreenIndicator(record, candidate, camera, color)
+	if not Settings.ESPShowOffscreen then
+		record.Indicator.Visible, record.IndicatorText.Visible = false, false
+		return
+	end
+	local viewport = camera.ViewportSize
+	local projected, onScreen = camera:WorldToViewportPoint(candidate.part.Position)
+	if onScreen and projected.Z > 0 then
+		record.Indicator.Visible, record.IndicatorText.Visible = false, false
+		return
+	end
+	local center = viewport * 0.5
+	local direction = Vector2.new(projected.X, projected.Y) - center
+	if projected.Z < 0 then direction = -direction end
+	if direction.Magnitude < 0.001 then direction = Vector2.new(0, -1) end
+	direction = direction.Unit
+	local bounds = Vector2.new(math.max(30, center.X - 62), math.max(30, center.Y - 46))
+	local scaleX = bounds.X / math.max(math.abs(direction.X), 0.001)
+	local scaleY = bounds.Y / math.max(math.abs(direction.Y), 0.001)
+	local position = center + direction * math.min(scaleX, scaleY)
+	record.Indicator.Position = UDim2.fromOffset(position.X, position.Y)
+	record.Indicator.Rotation = math.deg(math.atan2(direction.Y, direction.X)) + 90
+	record.Indicator.TextColor3 = color
+	record.Indicator.Visible = true
+	local textOffset = direction.Y > 0.65 and -20 or 20
+	record.IndicatorText.Position = UDim2.fromOffset(position.X, position.Y + textOffset)
+	record.IndicatorText.TextColor3 = color
+	local name = candidate.owner and candidate.owner.DisplayName or candidate.model.Name
+	if Settings.ESPShowName and Settings.ESPShowDistance then
+		record.IndicatorText.Text = string.format("%s · %d", name, math.round(candidate.distance))
+	elseif Settings.ESPShowName then
+		record.IndicatorText.Text = name
+	elseif Settings.ESPShowDistance then
+		record.IndicatorText.Text = tostring(math.round(candidate.distance))
+	else
+		record.IndicatorText.Text = ""
+	end
+	record.IndicatorText.Visible = record.IndicatorText.Text ~= ""
 end
 
 local function updateESP()
@@ -632,6 +722,8 @@ local function updateESP()
 		if not keep[model] then
 			record.Highlight:Destroy()
 			record.Billboard:Destroy()
+			record.Indicator:Destroy()
+			record.IndicatorText:Destroy()
 			espRecords[model] = nil
 		end
 	end
@@ -659,6 +751,7 @@ local function updateESP()
 		record.HealthLabel.Text = string.format("%d / %d HP", math.round(health), math.round(maximum))
 		record.HealthFill.Size = UDim2.fromScale(ratio, 1)
 		record.HealthFill.BackgroundColor3 = Color3.fromHSV(ratio * 0.33, 0.8, 1)
+		updateOffscreenIndicator(record, candidate, camera, color)
 	end
 end
 table.insert(refreshers, updateESP)
@@ -807,7 +900,7 @@ local function applyBindings()
 	cancelCapture()
 end
 connect(resetKeys.Activated, function()
-	Settings.Keys = {Lock = Enum.KeyCode.LeftControl, Next = Enum.KeyCode.LeftAlt, Menu = Enum.KeyCode.RightShift, ESP = Enum.KeyCode.RightAlt}
+	Settings.Keys = {Lock = Enum.KeyCode.Q, Next = Enum.KeyCode.E, Menu = Enum.KeyCode.RightShift, ESP = Enum.KeyCode.LeftAlt}
 	applyBindings()
 end)
 connect(UserInputService.InputBegan, function(input)
@@ -868,7 +961,7 @@ local function resize()
 	local view = camera.ViewportSize
 	local topLeft, bottomRight = GuiService:GetGuiInset()
 	local top = math.max(58, topLeft.Y + 8)
-	panel.Size = UDim2.fromOffset(math.min(540, math.max(360, view.X - 24)), math.min(560, math.max(260, view.Y - top - bottomRight.Y - 12)))
+	panel.Size = UDim2.fromOffset(math.min(480, math.max(340, view.X - 24)), math.min(500, math.max(260, view.Y - top - bottomRight.Y - 12)))
 	panel.Position = UDim2.fromOffset(12, top)
 end
 
