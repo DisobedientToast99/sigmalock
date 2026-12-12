@@ -30,12 +30,12 @@ local Settings = {
 	ShowRadius = false,
 	ESP = true,
 	ESPThroughWalls = true,
-	ESPShowName = true,
-	ESPShowDistance = true,
+	ESPShowName = false,
+	ESPShowDistance = false,
 	ESPShowHealth = true,
 	ESPShowOffscreen = true,
 	LockMode = "Hold",
-	ESPMode = "Hold",
+	ESPMode = "Toggle",
 	Radius = 220, -- Screen pixels around the center of the viewport.
 	MaxDistance = 500, -- Studs from the camera.
 	Duration = 0.3, -- Seconds for initial acquisition / switching targets.
@@ -909,7 +909,7 @@ for _, actionName in ipairs({"Lock", "Next", "Menu", "ESP"}) do
 end
 
 local reserved = {}
-for _, name in ipairs({"Escape", "Delete", "F9", "F11", "F12", "Print", "Tab", "Slash", "Backquote", "Backspace", "BackSlash", "Return", "KeypadEnter", "W", "A", "S", "D", "Space", "Up", "Down", "Left", "Right", "I", "O", "LeftShift", "Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"}) do
+for _, name in ipairs({"Escape", "Delete", "F9", "F11", "F12", "Print", "Tab", "Slash", "Backquote", "Backspace", "BackSlash", "Return", "KeypadEnter", "W", "A", "S", "D", "Space", "Up", "Down", "Left", "Right", "I", "O", "Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"}) do
 	reserved[name] = true
 end
 local function applyBindings()
