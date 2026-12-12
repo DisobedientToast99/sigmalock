@@ -40,7 +40,7 @@ local Settings = {
 	Duration = 0.2, -- Seconds for initial acquisition / switching targets.
 	Tracking = 20, -- Exponential response rate; larger = faster following.
 	AimPart = "Head",
-	Curve = {0.25, 0.10, 0.25, 1.00}, -- Cubic Bezier: x1, y1, x2, y2.
+	Curve = {0.42, 0.0, 1.00, 1.00}, -- Cubic Bezier: x1, y1, x2, y2.
 	Keys = {Lock = Enum.KeyCode.LeftControl, Next = Enum.KeyCode.LeftAlt, Menu = Enum.KeyCode.RightShift, ESP = Enum.KeyCode.RightAlt},
 }
 
