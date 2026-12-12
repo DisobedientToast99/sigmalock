@@ -24,11 +24,11 @@ end
 local Settings = {
 	Enabled = true,
 	TargetPlayers = true,
-	TargetNPCs = true, -- Tag NPC Models "AimTarget" using Studio's Tags property.
+	TargetNPCs = false, -- Tag NPC Models "AimTarget" using Studio's Tags property.
 	TeamCheck = true,
-	LineOfSight = true,
-	ShowRadius = true,
-	ESP = false,
+	LineOfSight = false,
+	ShowRadius = false,
+	ESP = true,
 	ESPThroughWalls = true,
 	ESPShowName = true,
 	ESPShowDistance = true,
@@ -38,11 +38,11 @@ local Settings = {
 	ESPMode = "Toggle",
 	Radius = 220, -- Screen pixels around the center of the viewport.
 	MaxDistance = 500, -- Studs from the camera.
-	Duration = 0.55, -- Seconds for initial acquisition / switching targets.
-	Tracking = 10, -- Exponential response rate; larger = faster following.
+	Duration = 0.3, -- Seconds for initial acquisition / switching targets.
+	Tracking = 15, -- Exponential response rate; larger = faster following.
 	AimPart = "Head",
 	Curve = {0.25, 0.10, 0.25, 1.00}, -- Cubic Bezier: x1, y1, x2, y2.
-	Keys = {Lock = Enum.KeyCode.Q, Next = Enum.KeyCode.E, Menu = Enum.KeyCode.RightShift, ESP = Enum.KeyCode.LeftAlt},
+	Keys = {Lock = Enum.KeyCode.LeftControl, Next = Enum.KeyCode.LeftAlt, Menu = Enum.KeyCode.RightShift, ESP = Enum.KeyCode.RightAlt},
 }
 
 local connections = {}
