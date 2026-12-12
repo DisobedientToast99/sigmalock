@@ -34,7 +34,7 @@ local Settings = {
 	ESPShowDistance = true,
 	ESPShowHealth = true,
 	ESPShowOffscreen = true,
-	LockMode = "Toggle",
+	LockMode = "Hold",
 	ESPMode = "Toggle",
 	Radius = 220, -- Screen pixels around the center of the viewport.
 	MaxDistance = 500, -- Studs from the camera.
@@ -917,7 +917,7 @@ local function applyBindings()
 	cancelCapture()
 end
 connect(resetKeys.Activated, function()
-	Settings.Keys = {Lock = Enum.KeyCode.Q, Next = Enum.KeyCode.E, Menu = Enum.KeyCode.RightShift, ESP = Enum.KeyCode.LeftAlt}
+	Settings.Keys = {Lock = Enum.KeyCode.LeftControl, Next = Enum.KeyCode.LeftAlt, Menu = Enum.KeyCode.RightShift, ESP = Enum.KeyCode.RightAlt}
 	applyBindings()
 end)
 connect(UserInputService.InputBegan, function(input)
