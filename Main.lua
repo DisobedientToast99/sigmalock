@@ -1,4 +1,8 @@
 --!nonstrict
+-- Place this LocalScript in StarterPlayer > StarterPlayerScripts.
+-- Client camera mechanic for a game you develop. No server or external dependencies.
+-- Settings survive character respawns, but reset when the player leaves.
+
 --<< SERVICES >>---------------------------------------------------------------------
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -20,24 +24,30 @@ end
 local Settings = {
 	Enabled = true,
 	TargetPlayers = true,
-	TargetNPCs = false, -- Tag NPC Models "AimTarget" using Studio's Tags property.
+	TargetNPCs = true, -- Tag NPC Models "AimTarget" using Studio's Tags property.
 	TeamCheck = true,
-	LineOfSight = false,
-	ShowRadius = false,
+	LineOfSight = true,
+	ShowRadius = true,
 	ESP = false,
 	ESPThroughWalls = true,
-	Radius = 250, -- Screen pixels around the center of the viewport.
+	ESPShowName = true,
+	ESPShowDistance = true,
+	ESPShowHealth = true,
+	LockMode = "Toggle",
+	ESPMode = "Toggle",
+	Radius = 220, -- Screen pixels around the center of the viewport.
 	MaxDistance = 500, -- Studs from the camera.
-	Duration = 0.2, -- Seconds for initial acquisition / switching targets.
-	Tracking = 20, -- Exponential response rate; larger = faster following.
+	Duration = 0.55, -- Seconds for initial acquisition / switching targets.
+	Tracking = 10, -- Exponential response rate; larger = faster following.
 	AimPart = "Head",
 	Curve = {0.25, 0.10, 0.25, 1.00}, -- Cubic Bezier: x1, y1, x2, y2.
-	Keys = {Lock = Enum.KeyCode.LeftControl, Next = Enum.KeyCode.LeftAlt, Menu = Enum.KeyCode.RightShift, ESP = Enum.KeyCode.RightAlt},
+	Keys = {Lock = Enum.KeyCode.Q, Next = Enum.KeyCode.E, Menu = Enum.KeyCode.RightShift, ESP = Enum.KeyCode.LeftAlt},
 }
 
 local connections = {}
 local alive = true
 local target, startRotation, goalRotation, currentRotation
+local lastHeldTarget
 local elapsed, blockedTime = 0, 0
 local blockedGrace = 0.2
 local captureAction, captureDeadline, suppressUntil = nil, 0, 0
@@ -45,6 +55,10 @@ local dragInput, dragCallback
 local curveDirty = true
 local refreshers, keyButtons, bindings = {}, {}, {}
 local actionHandlers = {}
+local inputActions = {}
+local holdStates = {Lock = false, ESP = false}
+local lastModePress = {Lock = 0, ESP = 0}
+local DOUBLE_PRESS_WINDOW = 0.3
 local renderName = "SmoothLock_" .. HttpService:GenerateGUID(false)
 local context
 local cleanup
@@ -66,10 +80,11 @@ end
 
 --<< UI HELPERS >>-------------------------------------------------------------------
 local colors = {
-	Background = Color3.fromRGB(21, 24, 32), Panel = Color3.fromRGB(29, 33, 44),
-	Control = Color3.fromRGB(42, 48, 63), Text = Color3.fromRGB(234, 238, 248),
-	Muted = Color3.fromRGB(161, 174, 196), Accent = Color3.fromRGB(107, 194, 255),
-	Second = Color3.fromRGB(199, 151, 255), Grid = Color3.fromRGB(57, 66, 83),
+	Background = Color3.fromRGB(13, 16, 23), Panel = Color3.fromRGB(23, 28, 39),
+	Control = Color3.fromRGB(34, 41, 56), Text = Color3.fromRGB(239, 243, 252),
+	Muted = Color3.fromRGB(142, 154, 178), Accent = Color3.fromRGB(79, 172, 254),
+	Second = Color3.fromRGB(183, 126, 255), Visible = Color3.fromRGB(68, 224, 145),
+	Grid = Color3.fromRGB(52, 61, 79), Danger = Color3.fromRGB(211, 76, 92),
 }
 local gui = create("ScreenGui", {
 	Name = GUI_NAME, ResetOnSpawn = false, IgnoreGuiInset = true,
@@ -114,20 +129,32 @@ round(marker, 20)
 create("UIStroke", {Color = colors.Accent, Thickness = 2}, marker)
 
 local panel = create("Frame", {
-	Name = "Panel", Size = UDim2.fromOffset(420, 620), Position = UDim2.fromOffset(20, 80),
+	Name = "Panel", Size = UDim2.fromOffset(540, 560), Position = UDim2.fromOffset(20, 80),
 	BackgroundColor3 = colors.Background, BorderSizePixel = 0, Active = true, ZIndex = 5,
 }, gui)
-round(panel, 12)
-local tabs = create("Frame", {
-	Size = UDim2.new(1, -24, 0, 32), Position = UDim2.fromOffset(12, 12),
-	BackgroundTransparency = 1,
+round(panel, 14)
+create("UIStroke", {Color = Color3.fromRGB(51, 60, 78), Transparency = 0.2, Thickness = 1}, panel)
+local sidebar = create("Frame", {
+	Name = "Navigation", Size = UDim2.new(0, 118, 1, 0),
+	BackgroundColor3 = Color3.fromRGB(17, 21, 30), BorderSizePixel = 0,
 }, panel)
+round(sidebar, 14)
+create("Frame", {
+	Position = UDim2.new(1, -1, 0, 12), Size = UDim2.new(0, 1, 1, -24),
+	BackgroundColor3 = colors.Grid, BorderSizePixel = 0,
+}, sidebar)
+local tabs = create("Frame", {
+	Size = UDim2.new(1, -20, 0, 184), Position = UDim2.fromOffset(10, 16),
+	BackgroundTransparency = 1,
+}, sidebar)
 local pages, tabButtons = {}, {}
 local activePage = "Aim"
 for i, name in ipairs({"Aim", "Easing", "Visuals", "Keybinds"}) do
-	tabButtons[name] = button(tabs, name, UDim2.new(1 / 4, -4, 1, 0), UDim2.new((i - 1) / 4, 2, 0, 0))
+	tabButtons[name] = button(tabs, name, UDim2.new(1, 0, 0, 38), UDim2.fromOffset(0, (i - 1) * 46))
+	tabButtons[name].TextXAlignment = Enum.TextXAlignment.Left
+	create("UIPadding", {PaddingLeft = UDim.new(0, 13)}, tabButtons[name])
 	local page = create("ScrollingFrame", {
-		Name = name, Position = UDim2.fromOffset(12, 56), Size = UDim2.new(1, -24, 1, -68),
+		Name = name, Position = UDim2.fromOffset(136, 18), Size = UDim2.new(1, -150, 1, -36),
 		BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 4,
 		AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(),
 		ScrollingDirection = Enum.ScrollingDirection.Y, Visible = name == activePage,
@@ -142,6 +169,7 @@ local function setStatus(text)
 end
 
 local function release(text)
+	if holdStates.Lock and target then lastHeldTarget = target end
 	target, startRotation, goalRotation, currentRotation = nil, nil, nil, nil
 	elapsed, blockedTime = 0, 0
 	marker.Visible = false
@@ -153,10 +181,14 @@ local function refresh()
 end
 
 local function row(parent, height)
-	return create("Frame", {
-		Size = UDim2.new(1, 0, 0, height), BackgroundTransparency = 1,
+	local frame = create("Frame", {
+		Size = UDim2.new(1, 0, 0, height), BackgroundColor3 = colors.Panel,
+		BorderSizePixel = 0,
 		LayoutOrder = #parent:GetChildren(),
 	}, parent)
+	round(frame, 9)
+	create("UIStroke", {Color = colors.Grid, Transparency = 0.45, Thickness = 1}, frame)
+	return frame
 end
 
 local function note(parent, text, height)
@@ -168,17 +200,40 @@ local function note(parent, text, height)
 end
 
 local function toggle(parent, text, key)
-	local frame = row(parent, 32)
-	label(frame, text, UDim2.new(1, -82, 1, 0))
-	local b = button(frame, "", UDim2.fromOffset(74, 30), UDim2.new(1, -74, 0, 0))
+	local frame = row(parent, 42)
+	label(frame, text, UDim2.new(1, -104, 1, 0), UDim2.fromOffset(12, 0))
+	local b = button(frame, "", UDim2.fromOffset(74, 28), UDim2.new(1, -86, 0.5, -14))
 	table.insert(refreshers, function()
 		b.Text = Settings[key] and "ON" or "OFF"
 		b.TextColor3 = Settings[key] and colors.Accent or colors.Muted
 	end)
 	connect(b.Activated, function()
 		Settings[key] = not Settings[key]
-		local visualOnly = key == "ShowRadius" or key == "ESP" or key == "ESPThroughWalls"
+		local visualOnly = key == "ShowRadius" or string.sub(key, 1, 3) == "ESP"
 		if target and not visualOnly then release("Settings changed; select a target") end
+		refresh()
+	end)
+end
+
+local function modeControl(parent, text, key)
+	local frame = row(parent, 42)
+	label(frame, text, UDim2.new(1, -134, 1, 0), UDim2.fromOffset(12, 0))
+	local b = button(frame, "", UDim2.fromOffset(110, 28), UDim2.new(1, -122, 0.5, -14))
+	table.insert(refreshers, function()
+		b.Text = Settings[key]
+		b.TextColor3 = Settings[key] == "Hold" and colors.Second or colors.Accent
+	end)
+	connect(b.Activated, function()
+		Settings[key] = Settings[key] == "Toggle" and "Hold" or "Toggle"
+		if key == "LockMode" then
+			lastModePress.Lock = 0
+			holdStates.Lock = false
+			release()
+		else
+			lastModePress.ESP = 0
+			holdStates.ESP = false
+			Settings.ESP = false
+		end
 		refresh()
 	end)
 end
@@ -200,15 +255,15 @@ local function beginDrag(input, callback)
 end
 
 local function slider(parent, text, key, minimum, maximum, step, format)
-	local frame = row(parent, 62)
-	label(frame, text, UDim2.new(1, -86, 0, 25))
+	local frame = row(parent, 68)
+	label(frame, text, UDim2.new(1, -112, 0, 30), UDim2.fromOffset(12, 2))
 	local box = create("TextBox", {
-		Size = UDim2.fromOffset(78, 25), Position = UDim2.new(1, -78, 0, 0),
+		Size = UDim2.fromOffset(78, 25), Position = UDim2.new(1, -90, 0, 4),
 		BackgroundColor3 = colors.Control, BorderSizePixel = 0, TextColor3 = colors.Text,
 		Font = Enum.Font.Gotham, TextSize = 13, ClearTextOnFocus = false,
 	}, frame)
 	round(box)
-	local track = button(frame, "", UDim2.new(1, -14, 0, 22), UDim2.fromOffset(7, 34))
+	local track = button(frame, "", UDim2.new(1, -24, 0, 24), UDim2.fromOffset(12, 36))
 	track.BackgroundTransparency = 1
 	track.AutoButtonColor = false
 	local rail = create("Frame", {
@@ -246,6 +301,7 @@ end
 
 --<< AIM SETTINGS >>-----------------------------------------------------------------
 toggle(pages.Aim, "Enable camera lock", "Enabled")
+modeControl(pages.Aim, "Aimlock input mode", "LockMode")
 toggle(pages.Aim, "Target players", "TargetPlayers")
 toggle(pages.Aim, "Target tagged NPCs", "TargetNPCs")
 toggle(pages.Aim, "Ignore teammates", "TeamCheck")
@@ -253,9 +309,9 @@ toggle(pages.Aim, "Require line of sight", "LineOfSight")
 slider(pages.Aim, "Acquisition radius (px)", "Radius", 40, 500, 5, "%d")
 slider(pages.Aim, "Maximum distance (studs)", "MaxDistance", 25, 2000, 25, "%d")
 slider(pages.Aim, "Tracking speed", "Tracking", 1, 30, 0.5, "%.1f")
-local partRow = row(pages.Aim, 32)
-label(partRow, "Aim point", UDim2.new(0.5, 0, 1, 0))
-local partButton = button(partRow, "Head", UDim2.new(0.5, 0, 1, 0), UDim2.fromScale(0.5, 0))
+local partRow = row(pages.Aim, 42)
+label(partRow, "Aim point", UDim2.new(0.5, -12, 1, 0), UDim2.fromOffset(12, 0))
+local partButton = button(partRow, "Head", UDim2.new(0.5, -18, 0, 28), UDim2.new(0.5, 6, 0.5, -14))
 connect(partButton.Activated, function()
 	Settings.AimPart = Settings.AimPart == "Head" and "HumanoidRootPart" or "Head"
 	release("Aim point changed; select a target")
@@ -264,7 +320,11 @@ end)
 table.insert(refreshers, function() partButton.Text = Settings.AimPart == "Head" and "Head" or "Root / torso" end)
 --<< VISUAL SETTINGS >>--------------------------------------------------------------
 toggle(pages.Visuals, "Enable ESP highlights", "ESP")
+modeControl(pages.Visuals, "ESP input mode", "ESPMode")
 toggle(pages.Visuals, "ESP through walls", "ESPThroughWalls")
+toggle(pages.Visuals, "Show player name", "ESPShowName")
+toggle(pages.Visuals, "Show distance", "ESPShowDistance")
+toggle(pages.Visuals, "Show health", "ESPShowHealth")
 toggle(pages.Visuals, "Show acquisition circle", "ShowRadius")
 
 --<< EASING GRAPH >>-----------------------------------------------------------------
@@ -374,15 +434,15 @@ for i, preset in ipairs(presets) do
 	end)
 end
 --<< KEYBINDS >>---------------------------------------------------------------------
-local keyNames = {Lock = "Toggle lock", Next = "Next target", Menu = "Toggle UI", ESP = "Toggle ESP"}
+local keyNames = {Lock = "Aimlock", Next = "Next target", Menu = "Toggle UI", ESP = "ESP"}
 local function keyText(key)
 	if key == Enum.KeyCode.Unknown then return "Unbound" end
 	return key.Name
 end
 for _, action in ipairs({"Lock", "Next", "Menu", "ESP"}) do
 	local frame = row(pages.Keybinds, 38)
-	label(frame, keyNames[action], UDim2.new(0.53, 0, 1, 0))
-	local b = button(frame, "", UDim2.new(0.47, 0, 1, 0), UDim2.fromScale(0.53, 0))
+	label(frame, keyNames[action], UDim2.new(1, -154, 1, 0), UDim2.fromOffset(12, 0))
+	local b = button(frame, "", UDim2.fromOffset(130, 28), UDim2.new(1, -142, 0.5, -14))
 	keyButtons[action] = b
 	connect(b.Activated, function()
 		captureAction, captureDeadline = action, os.clock() + 10
@@ -448,7 +508,11 @@ for name, b in pairs(tabButtons) do
 	end)
 end
 table.insert(refreshers, function()
-	for name, b in pairs(tabButtons) do b.TextColor3 = name == activePage and colors.Accent or colors.Muted end
+	for name, b in pairs(tabButtons) do
+		local selected = name == activePage
+		b.TextColor3 = selected and colors.Text or colors.Muted
+		b.BackgroundColor3 = selected and colors.Control or Color3.fromRGB(17, 21, 30)
+	end
 end)
 --<< TARGETING >>--------------------------------------------------------------------
 local rayParams = RaycastParams.new()
@@ -476,16 +540,64 @@ local function targetPart(model)
 	return part and part:IsA("BasePart") and part or nil
 end
 
+local function hasLineOfSight(camera, model, part)
+	local ignore = {camera}
+	if player.Character then table.insert(ignore, player.Character) end
+	rayParams.FilterDescendantsInstances = ignore
+	local hit = workspace:Raycast(camera.CFrame.Position, part.Position - camera.CFrame.Position, rayParams)
+	return not hit or hit.Instance:IsDescendantOf(model)
+end
+
 --<< ESP >>--------------------------------------------------------------------------
--- Created locally; only this player's client sees these highlights.
--- ReplicatedStorage is a supported Highlight container; Adornee points into Workspace.
 local espFolder = create("Folder", {Name = renderName .. "_ESP"}, ReplicatedStorage)
-local highlights = {}
+local espRecords = {}
 local function clearESP()
-	for model, highlight in pairs(highlights) do
-		highlight:Destroy()
-		highlights[model] = nil
+	for model, record in pairs(espRecords) do
+		record.Highlight:Destroy()
+		record.Billboard:Destroy()
+		espRecords[model] = nil
 	end
+end
+
+local function createESPRecord(model, part)
+	local highlight = create("Highlight", {
+		Name = "TargetESP", Adornee = model, FillTransparency = 0.82,
+		OutlineTransparency = 0, Enabled = true,
+	}, espFolder)
+	local billboard = create("BillboardGui", {
+		Name = renderName .. "_Info", Adornee = part, Size = UDim2.fromOffset(180, 62),
+		StudsOffsetWorldSpace = Vector3.new(0, 3.2, 0), AlwaysOnTop = true,
+		LightInfluence = 0, MaxDistance = Settings.MaxDistance,
+	}, playerGui)
+	local nameLabel = label(billboard, "", UDim2.new(1, 0, 0, 18))
+	nameLabel.Font = Enum.Font.GothamBold
+	nameLabel.TextSize = 14
+	nameLabel.TextXAlignment = Enum.TextXAlignment.Center
+	nameLabel.TextStrokeTransparency = 0.35
+	local distanceLabel = label(billboard, "", UDim2.new(1, 0, 0, 15), UDim2.fromOffset(0, 18))
+	distanceLabel.TextSize = 12
+	distanceLabel.TextXAlignment = Enum.TextXAlignment.Center
+	distanceLabel.TextStrokeTransparency = 0.35
+	local healthLabel = label(billboard, "", UDim2.new(1, 0, 0, 15), UDim2.fromOffset(0, 33))
+	healthLabel.TextSize = 11
+	healthLabel.TextXAlignment = Enum.TextXAlignment.Center
+	healthLabel.TextStrokeTransparency = 0.35
+	local healthBack = create("Frame", {
+		Size = UDim2.new(1, -36, 0, 6), Position = UDim2.fromOffset(18, 52),
+		BackgroundColor3 = Color3.fromRGB(31, 35, 43), BorderSizePixel = 0,
+	}, billboard)
+	round(healthBack, 8)
+	local healthFill = create("Frame", {
+		Size = UDim2.fromScale(1, 1), BackgroundColor3 = colors.Visible, BorderSizePixel = 0,
+	}, healthBack)
+	round(healthFill, 8)
+	local record = {
+		Highlight = highlight, Billboard = billboard, Name = nameLabel,
+		Distance = distanceLabel, HealthLabel = healthLabel,
+		HealthBack = healthBack, HealthFill = healthFill,
+	}
+	espRecords[model] = record
+	return record
 end
 
 local function updateESP()
@@ -498,7 +610,13 @@ local function updateESP()
 		local part = targetPart(model)
 		if not part then return end
 		local distance = (part.Position - camera.CFrame.Position).Magnitude
-		if distance <= Settings.MaxDistance then table.insert(candidates, {model = model, distance = distance}) end
+		if distance <= Settings.MaxDistance then
+			table.insert(candidates, {
+				model = model, part = part, distance = distance,
+				humanoid = model:FindFirstChildOfClass("Humanoid"),
+				owner = Players:GetPlayerFromCharacter(model),
+			})
+		end
 	end
 	if Settings.TargetPlayers then
 		for _, other in ipairs(Players:GetPlayers()) do if other ~= player then add(other.Character) end end
@@ -508,23 +626,39 @@ local function updateESP()
 	end
 	table.sort(candidates, function(a, b) return a.distance < b.distance end)
 	local keep = {}
-	for i = 1, math.min(64, #candidates) do keep[candidates[i].model] = true end
+	for i = 1, math.min(64, #candidates) do keep[candidates[i].model] = candidates[i] end
 	-- Remove stale highlights before allocating replacements to keep the limit bounded.
-	for model, highlight in pairs(highlights) do
-		if not keep[model] then highlight:Destroy(); highlights[model] = nil end
-	end
-	for model in pairs(keep) do
-		local highlight = highlights[model]
-		if not highlight then
-			highlight = create("Highlight", {
-				Name = "TargetESP", Adornee = model, FillTransparency = 0.82,
-				OutlineTransparency = 0, Enabled = true,
-			}, espFolder)
-			highlights[model] = highlight
+	for model, record in pairs(espRecords) do
+		if not keep[model] then
+			record.Highlight:Destroy()
+			record.Billboard:Destroy()
+			espRecords[model] = nil
 		end
-		highlight.DepthMode = Settings.ESPThroughWalls and Enum.HighlightDepthMode.AlwaysOnTop or Enum.HighlightDepthMode.Occluded
-		local color = model == target and colors.Second or colors.Accent
-		highlight.FillColor, highlight.OutlineColor = color, color
+	end
+	for model, candidate in pairs(keep) do
+		local record = espRecords[model] or createESPRecord(model, candidate.part)
+		record.Billboard.Adornee = candidate.part
+		record.Billboard.AlwaysOnTop = Settings.ESPThroughWalls
+		record.Billboard.MaxDistance = Settings.MaxDistance
+		record.Highlight.DepthMode = Settings.ESPThroughWalls and Enum.HighlightDepthMode.AlwaysOnTop or Enum.HighlightDepthMode.Occluded
+		local lineOfSight = hasLineOfSight(camera, model, candidate.part)
+		local color = lineOfSight and colors.Visible or (model == target and colors.Second or colors.Accent)
+		record.Highlight.FillColor, record.Highlight.OutlineColor = color, color
+		record.Name.TextColor3, record.Distance.TextColor3 = color, color
+		record.Name.Visible = Settings.ESPShowName
+		record.Distance.Visible = Settings.ESPShowDistance
+		record.HealthLabel.Visible = Settings.ESPShowHealth
+		record.HealthBack.Visible = Settings.ESPShowHealth
+		record.Billboard.Enabled = Settings.ESPShowName or Settings.ESPShowDistance or Settings.ESPShowHealth
+		record.Name.Text = candidate.owner and candidate.owner.DisplayName or model.Name
+		record.Distance.Text = string.format("%d studs", math.round(candidate.distance))
+		local humanoid = candidate.humanoid
+		local health = humanoid and math.max(0, humanoid.Health) or 0
+		local maximum = humanoid and math.max(1, humanoid.MaxHealth) or 1
+		local ratio = math.clamp(health / maximum, 0, 1)
+		record.HealthLabel.Text = string.format("%d / %d HP", math.round(health), math.round(maximum))
+		record.HealthFill.Size = UDim2.fromScale(ratio, 1)
+		record.HealthFill.BackgroundColor3 = Color3.fromHSV(ratio * 0.33, 0.8, 1)
 	end
 end
 table.insert(refreshers, updateESP)
@@ -537,19 +671,15 @@ end)
 
 local function visible(camera, model, part)
 	if not Settings.LineOfSight then return true end
-	local ignore = {camera}
-	if player.Character then table.insert(ignore, player.Character) end
-	rayParams.FilterDescendantsInstances = ignore
-	local hit = workspace:Raycast(camera.CFrame.Position, part.Position - camera.CFrame.Position, rayParams)
-	return not hit or hit.Instance:IsDescendantOf(model)
+	return hasLineOfSight(camera, model, part)
 end
 
 local function acquire(exclude)
 	local camera = workspace.CurrentCamera
-	if not Settings.Enabled then setStatus("Enable camera lock first"); return end
+	if not Settings.Enabled then setStatus("Enable camera lock first"); return false end
 	if not camera or camera.CameraType == Enum.CameraType.Scriptable or not localAlive() then
 		setStatus("Waiting for the player camera")
-		return
+		return false
 	end
 	local candidates, seen = {}, {}
 	local function add(model)
@@ -576,12 +706,13 @@ local function acquire(exclude)
 			end
 		end
 	end
-	if not best then setStatus(target and "No other target in the circle" or "No visible target in the circle"); return end
+	if not best then setStatus(target and "No other target in the circle" or "No visible target in the circle"); return false end
 	target = best
 	startRotation = camera.CFrame.Rotation
 	goalRotation, currentRotation = startRotation, startRotation
 	elapsed, blockedTime = 0, 0
 	setStatus("Locked: " .. best.Name)
+	return true
 end
 
 actionHandlers.Lock = function()
@@ -594,10 +725,60 @@ actionHandlers.ESP = function()
 	refresh()
 end
 
+local function switchInputMode(actionName)
+	local settingKey = actionName == "Lock" and "LockMode" or "ESPMode"
+	Settings[settingKey] = Settings[settingKey] == "Toggle" and "Hold" or "Toggle"
+	if actionName == "Lock" then
+		holdStates.Lock = Settings.LockMode == "Hold"
+		if holdStates.Lock and not target then acquire(nil) end
+	else
+		holdStates.ESP = Settings.ESPMode == "Hold"
+		if holdStates.ESP then Settings.ESP = true end
+	end
+	refresh()
+end
+
+local function handleModeActionPressed(actionName)
+	local now = os.clock()
+	if now - lastModePress[actionName] <= DOUBLE_PRESS_WINDOW then
+		lastModePress[actionName] = 0
+		switchInputMode(actionName)
+		return
+	end
+	lastModePress[actionName] = now
+	local mode = actionName == "Lock" and Settings.LockMode or Settings.ESPMode
+	if mode == "Hold" then
+		holdStates[actionName] = true
+		if actionName == "Lock" then
+			if not target and not acquire(lastHeldTarget) then acquire(nil) end
+		else
+			Settings.ESP = true
+			refresh()
+		end
+	else
+		actionHandlers[actionName]()
+	end
+end
+
+local function handleModeActionReleased(actionName)
+	local mode = actionName == "Lock" and Settings.LockMode or Settings.ESPMode
+	if mode ~= "Hold" then return end
+	if actionName == "Lock" then
+		lastHeldTarget = target or lastHeldTarget
+		holdStates.Lock = false
+		release()
+	else
+		holdStates.ESP = false
+		Settings.ESP = false
+		refresh()
+	end
+end
+
 -- InputAction handles gameplay; UserInputService below is only for UI dragging/rebinding.
 context = create("InputContext", {Name = renderName, Enabled = true, Priority = 2100, Sink = true}, ReplicatedStorage)
 for _, actionName in ipairs({"Lock", "Next", "Menu", "ESP"}) do
 	local action = create("InputAction", {Name = actionName, Type = Enum.InputActionType.Bool}, context)
+	inputActions[actionName] = action
 	bindings[actionName] = create("InputBinding", {Name = "UserBinding", KeyCode = Settings.Keys[actionName]}, action)
 	connect(action.Pressed, function()
 		if captureAction or UserInputService:GetFocusedTextBox() or GuiService.MenuIsOpen or os.clock() < suppressUntil then return end
@@ -606,7 +787,14 @@ for _, actionName in ipairs({"Lock", "Next", "Menu", "ESP"}) do
 		if key == Enum.KeyCode.MouseLeftButton or key == Enum.KeyCode.MouseRightButton or key == Enum.KeyCode.MouseMiddleButton then
 			if panel.Visible then return end
 		end
-		actionHandlers[actionName]()
+		if actionName == "Lock" or actionName == "ESP" then
+			handleModeActionPressed(actionName)
+		else
+			actionHandlers[actionName]()
+		end
+	end)
+	connect(action.Released, function()
+		if actionName == "Lock" or actionName == "ESP" then handleModeActionReleased(actionName) end
 	end)
 end
 
@@ -619,7 +807,7 @@ local function applyBindings()
 	cancelCapture()
 end
 connect(resetKeys.Activated, function()
-	Settings.Keys = {Lock = Enum.KeyCode.LeftControl, Next = Enum.KeyCode.LeftAlt, Menu = Enum.KeyCode.RightShift, ESP = Enum.KeyCode.RightAlt}
+	Settings.Keys = {Lock = Enum.KeyCode.Q, Next = Enum.KeyCode.E, Menu = Enum.KeyCode.RightShift, ESP = Enum.KeyCode.LeftAlt}
 	applyBindings()
 end)
 connect(UserInputService.InputBegan, function(input)
@@ -652,6 +840,8 @@ end)
 connect(UserInputService.WindowFocusReleased, function()
 	stopDrag()
 	if captureAction then cancelCapture() end
+	holdStates.Lock, holdStates.ESP = false, false
+	if Settings.ESPMode == "Hold" then Settings.ESP = false; refresh() end
 	release()
 end)
 connect(UserInputService.TextBoxFocused, function() context.Enabled = false end)
@@ -661,6 +851,8 @@ end)
 connect(GuiService.MenuOpened, function()
 	stopDrag()
 	if captureAction then cancelCapture() end
+	holdStates.Lock, holdStates.ESP = false, false
+	if Settings.ESPMode == "Hold" then Settings.ESP = false; refresh() end
 	context.Enabled = false
 	release()
 end)
@@ -676,7 +868,7 @@ local function resize()
 	local view = camera.ViewportSize
 	local topLeft, bottomRight = GuiService:GetGuiInset()
 	local top = math.max(58, topLeft.Y + 8)
-	panel.Size = UDim2.fromOffset(math.min(420, math.max(200, view.X - 24)), math.min(620, math.max(170, view.Y - top - bottomRight.Y - 12)))
+	panel.Size = UDim2.fromOffset(math.min(540, math.max(360, view.X - 24)), math.min(560, math.max(260, view.Y - top - bottomRight.Y - 12)))
 	panel.Position = UDim2.fromOffset(12, top)
 end
 
@@ -684,6 +876,7 @@ end
 local lastViewport = Vector2.zero
 local lastPanelVisible = false
 local previewTime = 0
+local holdAcquireElapsed = 0
 RunService:BindToRenderStep(renderName, Enum.RenderPriority.Camera.Value + 1, function(dt)
 	if not alive then return end
 	-- Roblox's first-person camera can relock/hide the mouse every frame.
@@ -704,7 +897,17 @@ RunService:BindToRenderStep(renderName, Enum.RenderPriority.Camera.Value + 1, fu
 		local progress = math.min(1, previewTime / Settings.Duration)
 		preview.Position = UDim2.fromScale(progress, 1 - ease(progress, Settings.Curve))
 	end
-	if not target then return end
+	if not target then
+		if Settings.LockMode == "Hold" and holdStates.Lock then
+			holdAcquireElapsed += dt
+			if holdAcquireElapsed >= 0.15 then
+				holdAcquireElapsed = 0
+				if not acquire(lastHeldTarget) then acquire(nil) end
+			end
+		end
+		return
+	end
+	holdAcquireElapsed = 0
 	if not Settings.Enabled or not localAlive() or camera.CameraType == Enum.CameraType.Scriptable then release(); return end
 	local part = targetPart(target)
 	if not part then release("Target unavailable"); return end
