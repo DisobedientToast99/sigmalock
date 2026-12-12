@@ -35,14 +35,14 @@ local Settings = {
 	ESPShowHealth = true,
 	ESPShowOffscreen = true,
 	LockMode = "Hold",
-	ESPMode = "Toggle",
+	ESPMode = "Hold",
 	Radius = 220, -- Screen pixels around the center of the viewport.
 	MaxDistance = 500, -- Studs from the camera.
 	Duration = 0.3, -- Seconds for initial acquisition / switching targets.
 	Tracking = 15, -- Exponential response rate; larger = faster following.
 	AimPart = "Head",
 	Curve = {0.25, 0.10, 0.25, 1.00}, -- Cubic Bezier: x1, y1, x2, y2.
-	Keys = {Lock = Enum.KeyCode.LeftControl, Next = Enum.KeyCode.LeftAlt, Menu = Enum.KeyCode.RightShift, ESP = Enum.KeyCode.RightAlt},
+	Keys = {Lock = Enum.KeyCode.LeftControl, Next = Enum.KeyCode.T, Menu = Enum.KeyCode.RightShift, ESP = Enum.KeyCode.LeftAlt},
 }
 
 local connections = {}
