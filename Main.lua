@@ -594,7 +594,7 @@ end
 
 local function createESPRecord(model, part)
 	local highlight = create("Highlight", {
-		Name = "TargetESP", Adornee = model, FillTransparency = 0.82,
+		Name = "TargetESP", Adornee = model, FillTransparency = 0.96,
 		OutlineTransparency = 0, Enabled = true,
 	}, espFolder)
 	local billboard = create("BillboardGui", {
@@ -767,6 +767,23 @@ local function visible(camera, model, part)
 	return hasLineOfSight(camera, model, part)
 end
 
+-- Aimlock owns yaw and pitch only. Roll is sampled from the camera every frame
+-- so camera lean, weapon sway, and similar effects can continue independently.
+local function rotationWithoutRoll(rotation)
+	local look = rotation.LookVector
+	local up = Vector3.yAxis
+	if math.abs(look:Dot(up)) > 0.995 then
+		up = rotation.RightVector:Cross(look)
+	end
+	return CFrame.lookAt(Vector3.zero, look, up).Rotation
+end
+
+local function cameraRoll(rotation)
+	local base = rotationWithoutRoll(rotation)
+	local _, _, roll = base:ToObjectSpace(rotation):ToOrientation()
+	return roll
+end
+
 local function acquire(exclude)
 	local camera = workspace.CurrentCamera
 	if not Settings.Enabled then setStatus("Enable camera lock first"); return false end
@@ -801,7 +818,7 @@ local function acquire(exclude)
 	end
 	if not best then setStatus(target and "No other target in the circle" or "No visible target in the circle"); return false end
 	target = best
-	startRotation = camera.CFrame.Rotation
+	startRotation = rotationWithoutRoll(camera.CFrame.Rotation)
 	goalRotation, currentRotation = startRotation, startRotation
 	elapsed, blockedTime = 0, 0
 	setStatus("Locked: " .. best.Name)
@@ -1012,7 +1029,8 @@ RunService:BindToRenderStep(renderName, Enum.RenderPriority.Camera.Value + 1, fu
 		marker.Visible = false
 		-- Freeze lock correction immediately; release after a short visibility grace.
 		if blockedTime >= blockedGrace then release("Target obscured") end
-		startRotation, goalRotation, currentRotation = camera.CFrame.Rotation, camera.CFrame.Rotation, camera.CFrame.Rotation
+		local unlockedRotation = rotationWithoutRoll(camera.CFrame.Rotation)
+		startRotation, goalRotation, currentRotation = unlockedRotation, unlockedRotation, unlockedRotation
 		elapsed = 0
 		return
 	end
@@ -1020,6 +1038,7 @@ RunService:BindToRenderStep(renderName, Enum.RenderPriority.Camera.Value + 1, fu
 	-- Clamp large frame gaps so resuming after a stall does not instantly snap.
 	local step = math.min(dt, 1 / 15)
 	elapsed += step
+	local leanRoll = cameraRoll(camera.CFrame.Rotation)
 	local direction = offset.Unit
 	local up = math.abs(direction:Dot(Vector3.yAxis)) > 0.995 and currentRotation.UpVector or Vector3.yAxis
 	local desired = CFrame.lookAt(position, part.Position, up).Rotation
@@ -1028,7 +1047,7 @@ RunService:BindToRenderStep(renderName, Enum.RenderPriority.Camera.Value + 1, fu
 	local blend = ease(math.min(1, elapsed / Settings.Duration), Settings.Curve)
 	currentRotation = startRotation:Lerp(goalRotation, blend)
 	-- Retain the default camera's position, zoom, collision handling and subject.
-	camera.CFrame = CFrame.new(position) * currentRotation
+	camera.CFrame = CFrame.new(position) * currentRotation * CFrame.Angles(0, 0, leanRoll)
 	local screen, onScreen = camera:WorldToViewportPoint(part.Position)
 	marker.Visible = onScreen and screen.Z > 0
 	marker.Position = UDim2.fromOffset(screen.X, screen.Y)
