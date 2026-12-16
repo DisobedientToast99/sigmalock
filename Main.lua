@@ -160,7 +160,6 @@ for i, name in ipairs({"Aim", "Easing", "Visuals", "Keybinds"}) do
 		BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 4,
 		AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(),
 		ScrollingDirection = Enum.ScrollingDirection.Y, Visible = name == activePage,
-		ClipDescendants = false
 	}, panel)
 	create("UIPadding", {PaddingRight = UDim.new(0, 10), PaddingBottom = UDim.new(0, 8)}, page)
 	create("UIListLayout", {Padding = UDim.new(0, 7), SortOrder = Enum.SortOrder.LayoutOrder}, page)
